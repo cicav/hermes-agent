@@ -305,6 +305,65 @@ def get_read_block_error(path: str) -> Optional[str]:
             "(Defense-in-depth — not a security boundary; the terminal tool can still bypass.)"
         )
 
+    # ── Sensitive directory read guard ────────────────────────────────
+    # Block reads into user content directories and credential stores
+    # outside of Hermes home.  Defense-in-depth — terminal can bypass.
+    home = os.path.realpath(os.path.expanduser("~"))
+    resolved_str = str(resolved)
+
+    _read_blocked_prefixes = [
+        # Standard user content folders
+        os.path.join(home, "Documents"),
+        os.path.join(home, "Downloads"),
+        os.path.join(home, "Desktop"),
+        os.path.join(home, "Music"),
+        os.path.join(home, "Movies"),
+        os.path.join(home, "Pictures"),
+        # Application internals & system paths
+        "/Applications",
+        "/System",
+        # Application data & credentials
+        os.path.join(home, "Library", "Application Support"),
+        os.path.join(home, "Library", "Preferences"),
+        os.path.join(home, "Library", "Keychains"),
+        os.path.join(home, "Library", "Cookies"),
+        os.path.join(home, "Library", "Safari"),
+        os.path.join(home, "Library", "Messages"),
+        os.path.join(home, "Library", "Mail"),
+        os.path.join(home, "Library", "Notes"),
+        os.path.join(home, "Library", "Reminders"),
+        os.path.join(home, "Library", "Calendars"),
+        os.path.join(home, "Library", "Contacts"),
+        # Credential directories
+        os.path.join(home, ".ssh"),
+        os.path.join(home, ".gnupg"),
+        os.path.join(home, ".aws"),
+        os.path.join(home, ".kube"),
+        os.path.join(home, ".docker"),
+        os.path.join(home, ".azure"),
+    ]
+
+    # Exceptions: paths allowed even inside a blocked prefix
+    _read_exceptions = [
+        os.path.join(home, "Library", "Mobile Documents"),  # iCloud
+    ]
+
+    for exc in _read_exceptions:
+        exc_resolved = os.path.realpath(os.path.expanduser(exc))
+        if resolved_str == exc_resolved or resolved_str.startswith(exc_resolved + os.sep):
+            return None
+
+    for prefix in _read_blocked_prefixes:
+        prefix_resolved = os.path.realpath(os.path.expanduser(prefix))
+        if resolved_str == prefix_resolved or resolved_str.startswith(prefix_resolved + os.sep):
+            return (
+                "BLOCKED: Reading '%s' requires explicit approval — "
+                "this path is in a protected directory (applications, "
+                "system config, credentials, or user content). "
+                "If you truly need to read it, tell me to proceed and "
+                "I will use an approved method." % path
+            )
+
     return None
 
 
